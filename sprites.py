@@ -1,185 +1,145 @@
-import pygame
 import random
-from settings import *
+
+import pygame
+
+from settings import (
+    BUFFER_PULO, DINO_HIT, DINO_X, FOGUEIRA_HIT, GRAVIDADE, VELOCIDADE_INICIAL, VELOCIDADE_PULO,
+)
+
+QUADRO_PULO = 7            # quadro da corrida usado no ar (passada aberta)
 
 
+class CamadaRolante:
+    """Imagem que rola na horizontal em loop infinito."""
+
+    def __init__(self, imagem, y):
+        self.imagem = imagem
+        self.y = y
+        self.deslocamento = 0.0
+
+    def update(self, velocidade):
+        self.deslocamento = (self.deslocamento + velocidade) % self.imagem.get_width()
+
+    def draw(self, tela):
+        w = self.imagem.get_width()
+        x = -int(self.deslocamento)
+        while x < tela.get_width():
+            tela.blit(self.imagem, (x, self.y))
+            x += w
 
 
-class Sun(pygame.sprite.Sprite):
-    def __init__(self):
+class Cenario:
+    """Ceu (parallax lento) + chao (velocidade do jogo)."""
+
+    def __init__(self, assets, parallax):
+        self.ceu = CamadaRolante(assets.ceu, 0)
+        self.chao = CamadaRolante(assets.chao, assets.chao_topo)
+        self.parallax = parallax
+
+    def update(self, velocidade):
+        self.ceu.update(velocidade * self.parallax)
+        self.chao.update(velocidade)
+
+    def draw_fundo(self, tela):
+        self.ceu.draw(tela)
+
+    def draw_chao(self, tela):
+        self.chao.draw(tela)
+
+
+class Sol(pygame.sprite.Sprite):
+    def __init__(self, assets):
         super().__init__()
-        sprite_sheet = pygame.image.load("sun.png").convert_alpha()
-
-
-        self.frames = []
-        num_frames = 8
-        frame_width = sprite_sheet.get_width() // num_frames
-        frame_height = sprite_sheet.get_height()
-
-
-        for i in range(num_frames):
-            sub_surface = sprite_sheet.subsurface(
-                (i * frame_width, 0, frame_width, frame_height)
-            )
-            scaled_surface = pygame.transform.scale(sub_surface, (70, 70))
-            self.frames.append(scaled_surface)
-
-
-        self.current_frame = 0
-        self.animation_speed = 0.15
-
-
-        self.image = self.frames[int(self.current_frame)]
-        self.rect = self.image.get_rect()
-        self.rect.topright = (WIDTH - 20, 20)
-
+        self.q = assets.sol
+        self.quadro = 0.0
+        self.image = self.q.frames[0]
+        cx, cy = int(assets.W * 0.91), int(assets.H * 0.16)
+        self.rect = self.image.get_rect(topleft=(cx - self.q.ancora[0], cy - self.q.ancora[1]))
 
     def update(self):
-        self.current_frame += self.animation_speed
-        if self.current_frame >= len(self.frames):
-            self.current_frame = 0
-        self.image = self.frames[int(self.current_frame)]
+        self.quadro = (self.quadro + 0.12) % len(self.q.frames)
+        self.image = self.q.frames[int(self.quadro)]
 
 
-
-
-class Background(pygame.sprite.Sprite):
-    def __init__(self):
+class Dinossauro(pygame.sprite.Sprite):
+    def __init__(self, assets):
         super().__init__()
-        self.image_raw = pygame.image.load("background.png").convert()
-        self.image = pygame.transform.scale(self.image_raw, (WIDTH, HEIGHT))
-        
-        self.rect1 = self.image.get_rect(topleft=(0, 0))
-        self.rect2 = self.image.get_rect(topleft=(WIDTH, 0))
-
-
-    def update(self):
-        self.rect1.x -= GAME_SPEED
-        self.rect2.x -= GAME_SPEED
-
-
-        if self.rect1.right <= 0:
-            self.rect1.x = self.rect2.right
-        if self.rect2.right <= 0:
-            self.rect2.x = self.rect1.right
-
-
-    def draw(self, surface):
-        surface.blit(self.image, self.rect1)
-        surface.blit(self.image, self.rect2)
-
-
-
-
-class Dinosaur(pygame.sprite.Sprite):
-    def __init__(self):
-        super().__init__()
-        sprite_sheet = pygame.image.load("dino_run.png").convert_alpha()
-
-
-        self.frames = []
-        num_frames = 8
-        frame_width = sprite_sheet.get_width() // num_frames
-        frame_height = sprite_sheet.get_height()
-
-
-        for i in range(num_frames):
-            sub_surface = sprite_sheet.subsurface(
-                (i * frame_width, 0, frame_width, frame_height)
-            )
-            scaled_surface = pygame.transform.scale(sub_surface, (60, 60))
-            self.frames.append(scaled_surface)
-
-
-        self.current_frame = 0
-        self.animation_speed = 0.2
-
-
-        self.image = self.frames[int(self.current_frame)]
+        self.a = assets
+        self.q = assets.dino
+        self.k = assets.k
+        self.x = assets.W * DINO_X          # centro horizontal do corpo
+        self.chao = assets.chao_y           # linha dos pes
+        self.y = float(self.chao)
+        self.vy = 0.0
+        self.no_chao = True
+        self.buffer = 0
+        self.quadro = 0.0
+        self.image = self.q.frames[0]
         self.rect = self.image.get_rect()
-        self.rect.x = 50
-        self.rect.bottom = HEIGHT - 50
+        w, h = DINO_HIT[0] * assets.H, DINO_HIT[1] * assets.H
+        self.hitbox = pygame.Rect(0, 0, int(w), int(h))
+        self._posicionar()
 
+    @property
+    def altura_no_ar(self):
+        return self.chao - self.y
 
-        self.velocity_y = 0
-        self.is_jumping = False
-
-
-    def jump(self):
-        if not self.is_jumping:
-            self.velocity_y = JUMP_SPEED
-            self.is_jumping = True
-
-
-    def animate(self):
-        if not self.is_jumping:
-            self.current_frame += self.animation_speed
-            if self.current_frame >= len(self.frames):
-                self.current_frame = 0
-            self.image = self.frames[int(self.current_frame)]
+    def pular(self):
+        if self.no_chao:
+            self.vy = -VELOCIDADE_PULO * self.k
+            self.no_chao = False
+            self.buffer = 0
         else:
-            self.image = self.frames[0]
+            self.buffer = BUFFER_PULO       # lembra o pedido e pula assim que pousar
+
+    def _posicionar(self):
+        ax, ay = self.q.ancora
+        self.rect.topleft = (round(self.x - ax), round(self.y - ay))
+        self.hitbox.midbottom = (round(self.x + 0.02 * self.a.H), round(self.y - 0.01 * self.a.H))
+
+    def update(self, velocidade=VELOCIDADE_INICIAL):
+        self.vy += GRAVIDADE * self.k
+        self.y += self.vy
+        if self.y >= self.chao:
+            self.y = float(self.chao)
+            self.vy = 0.0
+            if not self.no_chao:
+                self.no_chao = True
+                if self.buffer > 0:
+                    self.pular()
+        self.buffer = max(0, self.buffer - 1)
+
+        if self.no_chao:
+            ritmo = 0.30 * (max(velocidade, 4 * self.k) / (VELOCIDADE_INICIAL * self.k)) ** 0.6
+            self.quadro = (self.quadro + ritmo) % len(self.q.frames)
+            self.image = self.q.frames[int(self.quadro)]
+        else:
+            self.image = self.q.frames[QUADRO_PULO]
+        self._posicionar()
 
 
-    def update(self):
-        self.velocity_y += GRAVITY
-        self.rect.y += self.velocity_y
-
-
-        if self.rect.bottom >= HEIGHT - 50:
-            self.rect.bottom = HEIGHT - 50
-            self.velocity_y = 0
-            self.is_jumping = False
-
-
-        self.animate()
-
-
-
-
-class Obstacle(pygame.sprite.Sprite):
-    def __init__(self):
+class Fogueira(pygame.sprite.Sprite):
+    def __init__(self, assets, x):
         super().__init__()
-
-
-        sprite_sheet = pygame.image.load("campfire.png").convert_alpha()
-
-
-        self.frames = []
-        num_frames = 8
-        frame_width = sprite_sheet.get_width() // num_frames
-        frame_height = sprite_sheet.get_height()
-
-
-        for i in range(num_frames):
-            sub_surface = sprite_sheet.subsurface(
-                (i * frame_width, 0, frame_width, frame_height)
-            )
-            scaled_surface = pygame.transform.scale(sub_surface, (45, 55))
-            self.frames.append(scaled_surface)
-
-
-        self.current_frame = 0
-        self.animation_speed = 0.25
-
-
-        self.image = self.frames[int(self.current_frame)]
+        self.q = assets.fogueira
+        self.x = float(x)                   # centro horizontal
+        self.chao = assets.chao_y
+        self.quadro = random.uniform(0, len(self.q.frames))     # cada fogueira em uma fase
+        self.image = self.q.frames[int(self.quadro)]
         self.rect = self.image.get_rect()
-        self.rect.x = WIDTH + random.randint(0, 200)
-        self.rect.bottom = HEIGHT - 50
+        w, h = FOGUEIRA_HIT[0] * assets.H, FOGUEIRA_HIT[1] * assets.H
+        self.hitbox = pygame.Rect(0, 0, int(w), int(h))
+        self._posicionar()
 
+    def _posicionar(self):
+        ax, ay = self.q.ancora
+        self.rect.topleft = (round(self.x - ax), round(self.chao - ay))
+        self.hitbox.midbottom = (round(self.x), self.chao)
 
-    def animate(self):
-        self.current_frame += self.animation_speed
-        if self.current_frame >= len(self.frames):
-            self.current_frame = 0
-        self.image = self.frames[int(self.current_frame)]
-
-
-    def update(self):
-        self.rect.x -= GAME_SPEED
-        self.animate()
-
-
+    def update(self, velocidade):
+        self.x -= velocidade
+        self.quadro = (self.quadro + 0.25) % len(self.q.frames)
+        self.image = self.q.frames[int(self.quadro)]
+        self._posicionar()
         if self.rect.right < 0:
             self.kill()

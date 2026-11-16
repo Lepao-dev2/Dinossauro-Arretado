@@ -1,142 +1,298 @@
-import pygame
 import random
 import sys
 
+import pygame
 
-from settings import *
-from sprites import Dinosaur, Obstacle, Background, Sun
+import settings as S
+from assets import Assets
+from recorde import Recorde
+from sprites import Cenario, Dinossauro, Fogueira, Sol
+from ui import Fontes, etiqueta, montar_botoes, painel, texto
 
-
+MENU, JOGANDO, PAUSA, FIM = "menu", "jogando", "pausa", "fim"
 
 
 class Game:
-    def __init__(self):
+    def __init__(self, tela_cheia=True):
         pygame.init()
-
-
-        self.screen = pygame.display.set_mode((WIDTH, HEIGHT))
-        pygame.display.set_caption("T-Rex Runner Clone - Cordel Style")
-
-
+        pygame.display.set_caption(S.TITULO)
+        if tela_cheia:
+            self.tela = pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
+        else:
+            self.tela = pygame.display.set_mode(S.JANELA_TAMANHO)
+        self.W, self.H = self.tela.get_size()
         self.clock = pygame.time.Clock()
-        self.font = pygame.font.SysFont("Arial", 24)
 
+        self.assets = Assets(self.W, self.H)
+        self.k = self.assets.k
+        self.fontes = Fontes(self.H)
+        self.esp = max(3, round(self.H / 270))          # espessura das bordas
+        self.recorde = Recorde()
 
-        self.obstacle_timer = pygame.USEREVENT + 1
+        self.escurecer = pygame.Surface((self.W, self.H), pygame.SRCALPHA)
+        self.escurecer.fill((10, 6, 2, 150))
 
+        self.cenario = Cenario(self.assets, S.PARALLAX_CEU)
+        self.sol = Sol(self.assets)
+        self.dino = Dinossauro(self.assets)
+        self.obstaculos = pygame.sprite.Group()
 
-    def reset_game(self):
-        self.score = 0
-        self.playing = True
+        self.rodando = True
+        self.estado = MENU
+        self.botoes, self.sel = [], 0
+        self.ir_para_menu()
 
+    # ------------------------------------------------------------------ estados
+    def ir_para_menu(self):
+        self.estado = MENU
+        pygame.mouse.set_visible(True)
+        self.dino = Dinossauro(self.assets)
+        self.obstaculos.empty()
+        self._botoes([("JOGAR", self.novo_jogo), ("SAIR", self.sair)], topo=0.40)
 
-        self.all_sprites = pygame.sprite.Group()
-        self.obstacles = pygame.sprite.Group()
+    def novo_jogo(self):
+        self.estado = JOGANDO
+        pygame.mouse.set_visible(False)
+        self.dino = Dinossauro(self.assets)
+        self.obstaculos.empty()
+        self.pontos = 0.0
+        self.velocidade = S.VELOCIDADE_INICIAL * self.k
+        self.falta_para_spawn = self.W * random.uniform(*S.PRIMEIRA_FOGUEIRA)
+        self.bateu_recorde = False
+        self.recorde_inicial = self.recorde.valor
 
+    def pausar(self):
+        self.estado = PAUSA
+        pygame.mouse.set_visible(True)
+        self._botoes([("CONTINUAR", self.continuar), ("MENU", self.ir_para_menu)], topo=0.42)
 
-        # Instancia o fundo, sol e jogador
-        self.background = Background()
-        self.sun = Sun()
-        self.player = Dinosaur()
+    def continuar(self):
+        self.estado = JOGANDO
+        pygame.mouse.set_visible(False)
 
+    def fim_de_jogo(self):
+        self.estado = FIM
+        self.tempo_fim = pygame.time.get_ticks()
+        self.bateu_recorde = self.recorde.registrar(int(self.pontos))
+        pygame.mouse.set_visible(True)
+        self._botoes([("JOGAR DE NOVO", self.novo_jogo), ("MENU", self.ir_para_menu)], topo=0.56)
 
-        # Adiciona à lista de renderização na ordem (Sun -> Player)
-        self.all_sprites.add(self.sun)
-        self.all_sprites.add(self.player)
+    def sair(self):
+        self.rodando = False
 
-
-        pygame.time.set_timer(self.obstacle_timer, 1500)
-
-
-    def run(self):
-        while True:
-            self.reset_game()
-            self.game_loop()
-            self.game_over_screen()
-
-
-    def game_loop(self):
-        while self.playing:
-            self.clock.tick(FPS)
-            self.events()
-            self.update()
-            self.draw()
-
-
-    def events(self):
-        for event in pygame.event.get():
-            if event.type == pygame.QUIT:
-                pygame.quit()
-                sys.exit()
-
-
-            if event.type == pygame.KEYDOWN:
-                if event.key in (pygame.K_SPACE, pygame.K_UP):
-                    self.player.jump()
-
-
-            if event.type == self.obstacle_timer:
-                if random.random() > 0.3:
-                    obstacle = Obstacle()
-                    self.all_sprites.add(obstacle)
-                    self.obstacles.add(obstacle)
-
-
-    def update(self):
-        self.background.update()
-        self.all_sprites.update()
-        self.score += 1
-
-
-        if pygame.sprite.spritecollide(self.player, self.obstacles, False):
-            pygame.time.set_timer(self.obstacle_timer, 0)
-            self.playing = False
-
-
-    def draw(self):
-        # 1. Desenha o fundo em rolagem
-        self.background.draw(self.screen)
-
-
-        # 2. Desenha todos os sprites (Sol, Dinossauro e Fogueiras)
-        self.all_sprites.draw(self.screen)
-
-
-        # 3. Desenha a pontuação (canto superior esquerdo)
-        score_surface = self.font.render(
-            f"Score: {self.score // 5}",
-            True,
-            BLACK
+    def _botoes(self, itens, topo):
+        H = self.H
+        self.botoes = montar_botoes(
+            itens, self.W // 2, int(H * topo), int(H * 0.62), int(H * 0.105), int(H * 0.03)
         )
-        self.screen.blit(score_surface, (20, 20))
+        self.sel = 0
 
-
-        pygame.display.flip()
-
-
-    def game_over_screen(self):
-        waiting = True
-        while waiting:
-            self.clock.tick(FPS)
-            self.screen.fill(WHITE)
-
-
-            text = self.font.render(
-                "GAME OVER - Pressione ESPAÇO para reiniciar",
-                True,
-                BLACK
-            )
-            rect = text.get_rect(center=(WIDTH // 2, HEIGHT // 2))
-            self.screen.blit(text, rect)
+    # ------------------------------------------------------------------ loop
+    def run(self):
+        while self.rodando:
+            self.clock.tick(S.FPS)
+            self.eventos()
+            self.atualizar()
+            self.desenhar()
             pygame.display.flip()
+        pygame.quit()
+        sys.exit()
 
+    # ------------------------------------------------------------------ entrada
+    def eventos(self):
+        for ev in pygame.event.get():
+            if ev.type == pygame.QUIT:
+                self.sair()
+                return
+            if ev.type == getattr(pygame, "WINDOWFOCUSLOST", -1) and self.estado == JOGANDO:
+                self.pausar()
+                continue
 
-            for event in pygame.event.get():
-                if event.type == pygame.QUIT:
-                    pygame.quit()
-                    sys.exit()
+            if self.estado == JOGANDO:
+                self._evento_jogo(ev)
+            else:
+                self._evento_menu(ev)
 
+    def _evento_jogo(self, ev):
+        if ev.type == pygame.KEYDOWN:
+            if ev.key in (pygame.K_SPACE, pygame.K_UP, pygame.K_w):
+                self.dino.pular()
+            elif ev.key in (pygame.K_ESCAPE, pygame.K_p):
+                self.pausar()
+        elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+            self.dino.pular()
 
-                if event.type == pygame.KEYDOWN:
-                    if event.key in (pygame.K_SPACE, pygame.K_UP):
-                        waiting = False
+    def _evento_menu(self, ev):
+        # logo depois da morte ignora entradas para o "espaco" do pulo nao reiniciar sem querer
+        if self.estado == FIM and pygame.time.get_ticks() - self.tempo_fim < 700:
+            return
+        if ev.type == pygame.KEYDOWN:
+            if ev.key in (pygame.K_UP, pygame.K_w):
+                self.sel = (self.sel - 1) % len(self.botoes)
+            elif ev.key in (pygame.K_DOWN, pygame.K_s):
+                self.sel = (self.sel + 1) % len(self.botoes)
+            elif ev.key in (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE):
+                self.botoes[self.sel].acao()
+            elif ev.key == pygame.K_p and self.estado == PAUSA:
+                self.continuar()
+            elif ev.key == pygame.K_ESCAPE:
+                if self.estado == MENU:
+                    self.sair()
+                elif self.estado == PAUSA:
+                    self.continuar()
+                else:
+                    self.ir_para_menu()
+        elif ev.type == pygame.MOUSEMOTION:
+            for i, b in enumerate(self.botoes):
+                if b.rect.collidepoint(ev.pos):
+                    self.sel = i
+        elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+            for b in self.botoes:
+                if b.rect.collidepoint(ev.pos):
+                    b.acao()
+                    break
+
+    # ------------------------------------------------------------------ logica
+    def atualizar(self):
+        if self.estado == MENU:
+            self.cenario.update(S.VELOCIDADE_MENU * self.k)
+            self.sol.update()
+            self.dino.update(S.VELOCIDADE_MENU * self.k)
+        elif self.estado == JOGANDO:
+            self._atualizar_jogo()
+
+    def _atualizar_jogo(self):
+        v = self.velocidade
+        self.cenario.update(v)
+        self.sol.update()
+        self.dino.update(v)
+        self.obstaculos.update(v)
+
+        self.pontos += v * S.PONTO_POR_PIXEL / self.k
+        self.velocidade = min(S.VELOCIDADE_MAXIMA * self.k, v + S.ACELERACAO * self.k)
+
+        self.falta_para_spawn -= v
+        if self.falta_para_spawn <= 0:
+            self._gerar_obstaculos()
+
+        for ob in self.obstaculos:
+            if self.dino.hitbox.colliderect(ob.hitbox):
+                self.fim_de_jogo()
+                return
+
+    def _gerar_obstaculos(self):
+        """Sorteia um grupo de 1 a 3 fogueiras e quando vem o proximo grupo."""
+        qtd = 1
+        if self.pontos >= S.DUPLA_APARECE and random.random() < S.CHANCE_DUPLA:
+            qtd = 2
+            if self.pontos >= S.TRIPLA_APARECE and random.random() < S.CHANCE_TRIPLA:
+                qtd = 3
+        x0 = self.W + self.assets.fogueira.largura
+        x = x0
+        for i in range(qtd):
+            if i:
+                x += random.uniform(*S.ESPACO_GRUPO) * self.H
+            self.obstaculos.add(Fogueira(self.assets, x))
+        largura_grupo = x - x0                      # distancia da primeira a ultima do grupo
+
+        extra = min(random.expovariate(1.0 / S.INTERVALO_EXTRA_MEDIO), S.INTERVALO_EXTRA_MAX)
+        self.falta_para_spawn = (S.INTERVALO_MIN + extra) * self.velocidade + largura_grupo
+
+    # ------------------------------------------------------------------ desenho
+    def desenhar(self):
+        tela = self.tela
+        self.cenario.draw_fundo(tela)
+        tela.blit(self.sol.image, self.sol.rect)
+        self.cenario.draw_chao(tela)
+
+        for ob in self.obstaculos:
+            self._sombra(tela, ob.x, 0.11)
+        self._sombra(tela, self.dino.x + 0.02 * self.H, 0.15, self.dino.altura_no_ar)
+        for ob in self.obstaculos:
+            tela.blit(ob.image, ob.rect)
+        tela.blit(self.dino.image, self.dino.rect)
+
+        if self.estado == MENU:
+            self._desenhar_menu()
+        elif self.estado in (JOGANDO, PAUSA, FIM):
+            self._desenhar_hud()
+            if self.estado == PAUSA:
+                self._desenhar_pausa()
+            elif self.estado == FIM:
+                self._desenhar_fim()
+
+    def _sombra(self, tela, cx, largura, altura_no_ar=0.0):
+        """Sombra no chao; encolhe e some um pouco quando o dino esta no ar."""
+        fator = max(0.45, 1 - altura_no_ar / (0.5 * self.H))
+        w = max(4, int(self.H * largura * fator))
+        h = max(2, int(w * 0.18))
+        s = pygame.transform.scale(self.assets.sombra, (w, h))
+        tela.blit(s, (int(cx - w / 2), self.assets.chao_y - h // 2))
+
+    def _desenhar_hud(self):
+        pontos = int(self.pontos)
+        margem = int(self.H * 0.04)
+        r1 = etiqueta(self.tela, "PONTOS", f"{pontos:05d}", (margem, margem), self.fontes, self.esp)
+        novo = pontos > self.recorde_inicial and self.recorde_inicial > 0
+        valor = max(pontos, self.recorde.valor)
+        etiqueta(self.tela, "RECORDE", f"{valor:05d}", (margem, r1.bottom + self.esp * 4),
+                 self.fontes, self.esp, destaque=novo)
+
+    def _desenhar_menu(self):
+        tela, H, W, esp = self.tela, self.H, self.W, self.esp
+        # faixa do titulo
+        largura = int(min(W * 0.66, H * 1.45))            # largura fixa: nunca cobre o sol
+        frac = 0.115
+        fonte_t = self.fontes.get(frac)
+        w_texto = fonte_t.size("DINOSSAURO ARRETADO")[0]
+        if w_texto > largura - H * 0.08:                  # encolhe o titulo para caber no painel
+            frac *= (largura - H * 0.08) / w_texto
+            fonte_t = self.fontes.get(frac)
+        sub = self.fontes.get(0.034)
+        rect = pygame.Rect(0, 0, largura, int(H * 0.25))
+        rect.center = (W // 2, int(H * 0.19))
+        painel(tela, rect, esp)
+        texto(tela, "DINOSSAURO ARRETADO", fonte_t, S.TINTA, centro=(rect.centerx, rect.top + int(rect.h * 0.40)))
+        texto(tela, "o dinossauro quer cuscuz!", sub, S.FERRUGEM, centro=(rect.centerx, rect.top + int(rect.h * 0.80)))
+
+        self._desenhar_botoes()
+
+        # recorde
+        f = self.fontes.get(0.045)
+        msg = f"RECORDE: {self.recorde.valor:05d}"
+        w, h = f.size(msg)
+        placa = pygame.Rect(0, 0, w + int(H * 0.07), h + int(H * 0.035))
+        placa.center = (W // 2, int(H * 0.40 + 2 * H * 0.105 + 2 * H * 0.03 + H * 0.06))
+        painel(tela, placa, esp, cor=S.DOURADO)
+        texto(tela, msg, f, S.TINTA, centro=placa.center)
+
+        texto(tela, "SETAS + ENTER  |  MOUSE  |  ESC SAI", self.fontes.get(0.028), S.TINTA,
+              centro=(W // 2, H - int(H * 0.035)), contorno=S.PAPEL)
+
+    def _desenhar_botoes(self):
+        fonte = self.fontes.get(0.058)
+        for i, b in enumerate(self.botoes):
+            b.draw(self.tela, fonte, i == self.sel, self.esp)
+
+    def _desenhar_pausa(self):
+        self.tela.blit(self.escurecer, (0, 0))
+        texto(self.tela, "PAUSADO", self.fontes.get(0.12), S.PAPEL,
+              centro=(self.W // 2, int(self.H * 0.25)), contorno=S.TINTA)
+        self._desenhar_botoes()
+
+    def _desenhar_fim(self):
+        tela, H, W, esp = self.tela, self.H, self.W, self.esp
+        tela.blit(self.escurecer, (0, 0))
+        rect = pygame.Rect(0, 0, int(H * 1.05), int(H * 0.44))
+        rect.center = (W // 2, int(H * 0.33))
+        painel(tela, rect, esp)
+        texto(tela, "GAME OVER", self.fontes.get(0.115), S.FERRUGEM, centro=(rect.centerx, rect.top + int(rect.h * 0.24)))
+        f = self.fontes.get(0.056)
+        texto(tela, f"PONTOS  {int(self.pontos):05d}", f, S.TINTA, centro=(rect.centerx, rect.top + int(rect.h * 0.55)))
+        if self.bateu_recorde:
+            texto(tela, "NOVO RECORDE!", f, S.DOURADO, centro=(rect.centerx, rect.top + int(rect.h * 0.82)),
+                  contorno=S.TINTA)
+        else:
+            texto(tela, f"RECORDE  {self.recorde.valor:05d}", f, S.TINTA,
+                  centro=(rect.centerx, rect.top + int(rect.h * 0.82)))
+        self._desenhar_botoes()

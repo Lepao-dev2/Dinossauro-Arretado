@@ -1,0 +1,59 @@
+{
+  "dino": {
+    "arquivo": "dino.png",
+    "quadros": 18,
+    "colunas": 6,
+    "celula": [
+      512,
+      398
+    ],
+    "ancora": [
+      284,
+      390
+    ]
+  },
+  "fogueira": {
+    "arquivo": "fogueira.png",
+    "quadros": 16,
+    "colunas": 8,
+    "celula": [
+      462,
+      534
+    ],
+    "ancora": [
+      272,
+      532
+    ]
+  },
+  "sol": {
+    "arquivo": "sol.png",
+    "quadros": 16,
+    "colunas": 8,
+    "celula": [
+      226,
+      188
+    ],
+    "ancora": [
+      140,
+      96
+    ]
+  },
+  "cenario": {
+    "altura_total": 768,
+    "ceu": {
+      "arquivo": "ceu.png",
+      "tamanho": [
+        2048,
+        311
+      ]
+    },
+    "chao": {
+      "arquivo": "chao.png",
+      "tamanho": [
+        2000,
+        457
+      ],
+      "topo": 311
+    }
+  }
+}
