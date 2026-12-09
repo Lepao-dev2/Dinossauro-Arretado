@@ -12,12 +12,25 @@ class Fontes:
     def __init__(self, altura):
         self.h = altura
         self._cache = {}
+        self._avisou = False
 
     def get(self, fracao):
         tam = max(10, int(self.h * fracao))
         if tam not in self._cache:
-            self._cache[tam] = pygame.font.SysFont(FONTES_TITULO, tam)
+            self._cache[tam] = self._criar(tam)
         return self._cache[tam]
+
+    def _criar(self, tam):
+        """Cria a fonte e testa se ela desenha texto; se falhar, usa a fonte padrao do pygame."""
+        try:
+            fonte = pygame.font.SysFont(FONTES_TITULO, tam)
+            fonte.render("Ag0", True, (0, 0, 0))          # teste: algumas fontes do Windows falham aqui
+            return fonte
+        except pygame.error as erro:
+            if not self._avisou:
+                print("Fonte do sistema falhou, usando a fonte padrao:", erro)
+                self._avisou = True
+            return pygame.font.Font(None, tam)
 
 
 def texto(tela, msg, fonte, cor, centro=None, topleft=None, topright=None, sombra=None, contorno=None):
