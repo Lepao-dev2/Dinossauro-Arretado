@@ -1,3 +1,4 @@
+import os
 import random
 import sys
 
@@ -37,10 +38,57 @@ class Game:
         self.dino = Dinossauro(self.assets)
         self.obstaculos = pygame.sprite.Group()
 
+        self._iniciar_musica()
+
         self.rodando = True
         self.estado = MENU
         self.botoes, self.sel = [], 0
         self.ir_para_menu()
+
+    # ------------------------------------------------------------------ musica
+    def _iniciar_musica(self):
+        """Toca a musica em loop em duas trilhas: base (zabumba, baixo, sanfona) e triangulo."""
+        self.musica_ligada = False
+        self.musica_muda = False
+        self.canal_base = None
+        self.canal_tri = None
+        pasta = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
+        arq_base = os.path.join(pasta, getattr(S, "MUSICA_BASE", "musica_base.wav"))
+        arq_tri = os.path.join(pasta, getattr(S, "MUSICA_TRIANGULO", "musica_triangulo.wav"))
+        try:
+            if not pygame.mixer.get_init():
+                pygame.mixer.init()
+            pygame.mixer.set_num_channels(max(8, pygame.mixer.get_num_channels()))
+            for arq in (arq_base, arq_tri):
+                if not os.path.exists(arq):
+                    print("Sem musica: nao achei o arquivo:", arq)
+                    print("Arquivos que existem nessa pasta:", os.listdir(pasta))
+                    return
+            self.som_base = pygame.mixer.Sound(arq_base)
+            self.som_tri = pygame.mixer.Sound(arq_tri)
+            self.canal_base = self.som_base.play(loops=-1)     # -1 = repete para sempre
+            self.canal_tri = self.som_tri.play(loops=-1)
+            self.musica_ligada = True
+            vol = getattr(S, "MUSICA_VOLUME", 0.5)
+            self.canal_base.set_volume(vol)
+            self.canal_tri.set_volume(vol)
+            print("Musica tocando (base + triangulo)")
+        except pygame.error as erro:
+            print("Sem musica (erro do pygame):", erro)
+
+    def _ajustar_musica(self):
+        """Aplica o volume: M muda tudo; o triangulo cala enquanto o dino esta no ar."""
+        if not self.musica_ligada:
+            return
+        vol = 0.0 if self.musica_muda else getattr(S, "MUSICA_VOLUME", 0.5)
+        no_ar = self.estado == JOGANDO and not self.dino.no_chao
+        self.canal_base.set_volume(vol)
+        self.canal_tri.set_volume(0.0 if no_ar else vol)
+
+    def alternar_musica(self):
+        """Tecla M: liga/desliga a musica."""
+        self.musica_muda = not self.musica_muda
+        self._ajustar_musica()
 
     # ------------------------------------------------------------------ estados
     def ir_para_menu(self):
@@ -107,6 +155,9 @@ class Game:
             if ev.type == getattr(pygame, "WINDOWFOCUSLOST", -1) and self.estado == JOGANDO:
                 self.pausar()
                 continue
+            if ev.type == pygame.KEYDOWN and ev.key == pygame.K_m:
+                self.alternar_musica()
+                continue
 
             if self.estado == JOGANDO:
                 self._evento_jogo(ev)
@@ -160,6 +211,7 @@ class Game:
             self.dino.update(S.VELOCIDADE_MENU * self.k)
         elif self.estado == JOGANDO:
             self._atualizar_jogo()
+        self._ajustar_musica()
 
     def _atualizar_jogo(self):
         v = self.velocidade
