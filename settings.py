@@ -6,6 +6,11 @@ Assim o jogo fica igual em qualquer resolucao (1366x768, 1920x1080, 4K...).
 
 TITULO = "Dinossauro Arretado"
 FPS = 60
+
+# --- musica de fundo (arquivo dentro de assets/) ---
+MUSICA_BASE = "musica_base.wav"            # zabumba, baixo e sanfona
+MUSICA_TRIANGULO = "musica_triangulo.wav"  # so o triangulo (cala quando o dino pula)
+MUSICA_VOLUME = 0.5              # 0.0 a 1.0 (tecla M liga/desliga)
 BASE_H = 720                     # altura de referencia para a escala k
 JANELA_TAMANHO = (1280, 720)     # usado com: python main.py --janela
 
