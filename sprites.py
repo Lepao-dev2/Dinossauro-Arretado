@@ -3,7 +3,8 @@ import random
 import pygame
 
 from settings import (
-    BUFFER_PULO, DINO_HIT, DINO_X, FOGUEIRA_HIT, GRAVIDADE, VELOCIDADE_INICIAL, VELOCIDADE_PULO,
+    BUFFER_PULO, DINO_HIT, DINO_X, EASTER_INTERVALO, FOGUEIRA_HIT, FPS, GRAVIDADE,
+    VELOCIDADE_INICIAL, VELOCIDADE_PULO,
 )
 
 QUADRO_PULO = 7            # quadro da corrida usado no ar (passada aberta)
@@ -72,6 +73,8 @@ class Dinossauro(pygame.sprite.Sprite):
         self.y = float(self.chao)
         self.vy = 0.0
         self.no_chao = True
+        self.sequencia = 0                  # pulos seguidos sem demorar demais entre um e outro
+        self.quadros_no_chao = 10 ** 9      # quadros que o dino esta no chao desde que pousou
         self.buffer = 0
         self.quadro = 0.0
         self.image = self.q.frames[0]
@@ -88,6 +91,10 @@ class Dinossauro(pygame.sprite.Sprite):
         if self.no_chao:
             self.vy = -VELOCIDADE_PULO * self.k
             self.no_chao = False
+            # passou do limite no chao desde que pousou? recomeca a contagem
+            if self.quadros_no_chao > round(EASTER_INTERVALO * FPS):
+                self.sequencia = 0
+            self.sequencia += 1
             self.buffer = 0
         else:
             self.buffer = BUFFER_PULO       # lembra o pedido e pula assim que pousar
@@ -98,6 +105,8 @@ class Dinossauro(pygame.sprite.Sprite):
         self.hitbox.midbottom = (round(self.x + 0.02 * self.a.H), round(self.y - 0.01 * self.a.H))
 
     def update(self, velocidade=VELOCIDADE_INICIAL):
+        if self.no_chao:
+            self.quadros_no_chao += 1               # tempo no chao desde que pousou
         self.vy += GRAVIDADE * self.k
         self.y += self.vy
         if self.y >= self.chao:
@@ -105,6 +114,7 @@ class Dinossauro(pygame.sprite.Sprite):
             self.vy = 0.0
             if not self.no_chao:
                 self.no_chao = True
+                self.quadros_no_chao = 0            # pousou: comeca a contar o tempo no chao
                 if self.buffer > 0:
                     self.pular()
         self.buffer = max(0, self.buffer - 1)
