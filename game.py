@@ -17,9 +17,14 @@ class Game:
     def __init__(self, tela_cheia=True):
         pygame.init()
         pygame.display.set_caption(S.TITULO)
+        self.tela = None
         if tela_cheia:
-            self.tela = pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
-        else:
+            try:
+                self.tela = pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
+            except pygame.error as erro:
+                # Windows sem memoria de video/GDI para a tela cheia: abre em janela
+                print("Tela cheia falhou, abrindo em janela:", erro)
+        if self.tela is None:
             self.tela = pygame.display.set_mode(S.JANELA_TAMANHO)
         self.W, self.H = self.tela.get_size()
         self.clock = pygame.time.Clock()
@@ -39,6 +44,7 @@ class Game:
         self.obstaculos = pygame.sprite.Group()
 
         self._iniciar_musica()
+        self._iniciar_easter()
 
         self.rodando = True
         self.estado = MENU
@@ -77,13 +83,65 @@ class Game:
             print("Sem musica (erro do pygame):", erro)
 
     def _ajustar_musica(self):
-        """Aplica o volume: M muda tudo; o triangulo cala enquanto o dino esta no ar."""
+        if self.som_easter is not None:
+            self.som_easter.set_volume(0.0 if self.musica_muda else 1.0)
+        # Aplica o volume: M muda tudo; o triangulo cala enquanto o dino esta no ar;
+        # durante o easter egg a musica de fundo cala.
         if not self.musica_ligada:
             return
-        vol = 0.0 if self.musica_muda else getattr(S, "MUSICA_VOLUME", 0.5)
+        vol = 0.0 if (self.musica_muda or self.easter_ativo) else getattr(S, "MUSICA_VOLUME", 0.5)
         no_ar = self.estado == JOGANDO and not self.dino.no_chao
         self.canal_base.set_volume(vol)
         self.canal_tri.set_volume(0.0 if no_ar else vol)
+
+    # ------------------------------------------------------------------ easter egg
+    def _iniciar_easter(self):
+        """Carrega a imagem (4x2 quadros) e o som do easter egg 'six seven'."""
+        self.easter_ativo = False
+        self.easter_t0 = 0
+        self.easter_dur = 4.0
+        self.easter_quadros = []
+        self.som_easter = None
+        pasta = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
+        try:
+            folha = pygame.image.load(os.path.join(pasta, S.EASTER_IMAGEM)).convert_alpha()
+            cw, ch = folha.get_width() // 4, folha.get_height() // 2
+            alt = int(self.H * 0.80)
+            larg = int(cw * alt / ch)
+            for i in range(8):
+                col, lin = i % 4, i // 4
+                q = folha.subsurface((col * cw, lin * ch, cw, ch))
+                self.easter_quadros.append(pygame.transform.scale(q, (larg, alt)))
+        except (pygame.error, FileNotFoundError) as erro:
+            print("Easter egg sem imagem:", erro)
+        for ext in (".wav", ".ogg", ".mp3"):
+            caminho = os.path.join(pasta, S.EASTER_SOM + ext)
+            if os.path.exists(caminho):
+                try:
+                    self.som_easter = pygame.mixer.Sound(caminho)
+                    self.easter_dur = min(15.0, max(2.0, self.som_easter.get_length()))
+                except pygame.error as erro:
+                    print("Easter egg sem som:", erro)
+                break
+
+    def _ativar_easter(self):
+        self.easter_ativo = True
+        self.easter_t0 = pygame.time.get_ticks()
+        if self.som_easter is not None:
+            self.som_easter.play()
+
+    def _parar_easter(self):
+        if self.easter_ativo and self.som_easter is not None:
+            self.som_easter.stop()
+        self.easter_ativo = False
+
+    def _desenhar_easter(self):
+        if not self.easter_quadros:
+            return
+        self.tela.blit(self.escurecer, (0, 0))
+        quadro = int((pygame.time.get_ticks() - self.easter_t0) / 1000 * 6) % len(self.easter_quadros)
+        img = self.easter_quadros[quadro]
+        self.tela.blit(img, img.get_rect(center=(self.W // 2, int(self.H * 0.55))))
 
     def alternar_musica(self):
         """Tecla M: liga/desliga a musica."""
@@ -92,6 +150,7 @@ class Game:
 
     # ------------------------------------------------------------------ estados
     def ir_para_menu(self):
+        self._parar_easter()
         self.estado = MENU
         pygame.mouse.set_visible(True)
         self.dino = Dinossauro(self.assets)
@@ -99,6 +158,7 @@ class Game:
         self._botoes([("JOGAR", self.novo_jogo), ("SAIR", self.sair)], topo=0.40)
 
     def novo_jogo(self):
+        self._parar_easter()
         self.estado = JOGANDO
         pygame.mouse.set_visible(False)
         self.dino = Dinossauro(self.assets)
@@ -122,6 +182,8 @@ class Game:
         self.estado = FIM
         self.tempo_fim = pygame.time.get_ticks()
         self.bateu_recorde = self.recorde.registrar(int(self.pontos))
+        if self.dino.sequencia == S.EASTER_PULOS:    # easter egg: 7 pulos seguidos e morreu na fogueira
+            self._ativar_easter()
         pygame.mouse.set_visible(True)
         self._botoes([("JOGAR DE NOVO", self.novo_jogo), ("MENU", self.ir_para_menu)], topo=0.56)
 
@@ -211,6 +273,8 @@ class Game:
             self.dino.update(S.VELOCIDADE_MENU * self.k)
         elif self.estado == JOGANDO:
             self._atualizar_jogo()
+        if self.easter_ativo and pygame.time.get_ticks() - self.easter_t0 > self.easter_dur * 1000:
+            self._parar_easter()
         self._ajustar_musica()
 
     def _atualizar_jogo(self):
@@ -272,6 +336,8 @@ class Game:
                 self._desenhar_pausa()
             elif self.estado == FIM:
                 self._desenhar_fim()
+                if self.easter_ativo:
+                    self._desenhar_easter()
 
     def _sombra(self, tela, cx, largura, altura_no_ar=0.0):
         """Sombra no chao; encolhe e some um pouco quando o dino esta no ar."""
