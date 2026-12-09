@@ -11,6 +11,12 @@ FPS = 60
 MUSICA_BASE = "musica_base.wav"            # zabumba, baixo e sanfona
 MUSICA_TRIANGULO = "musica_triangulo.wav"  # so o triangulo (cala quando o dino pula)
 MUSICA_VOLUME = 0.5              # 0.0 a 1.0 (tecla M liga/desliga)
+
+# --- easter egg "six seven" ---
+EASTER_PULOS = 7                 # pulos seguidos (exatamente isso) e depois morrer na fogueira
+EASTER_INTERVALO = 0.7           # segundos que o dino tem no chao, depois de pousar, pra pular de novo; passou disso, a contagem zera
+EASTER_IMAGEM = "seis_sete.png"  # folha 4x2 com 8 quadros, em assets/
+EASTER_SOM = "seis_sete"         # assets/seis_sete.wav (ou .ogg / .mp3) - troque pelo som que quiser
 BASE_H = 720                     # altura de referencia para a escala k
 JANELA_TAMANHO = (1280, 720)     # usado com: python main.py --janela
 
